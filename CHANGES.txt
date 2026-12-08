@@ -1,0 +1,4 @@
+1.0.2 (changes since 1.0.1):
+- mmstts.py: _speakText speaks in pieces that grow with the sound already queued (take_piece), holds the first sound until the rest can be finished in time on a slow computer, no stop inside a text.
+- frontend.py: new function take_piece().
+- manifest.ini (version), readme.html.

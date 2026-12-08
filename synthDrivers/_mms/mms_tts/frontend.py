@@ -328,3 +328,30 @@ def chunks(text, limit=100, first=36):
         if 0 < cut < len(s) - 6:
             out[0:1] = [(s[:cut].strip(), 40), (s[cut:].strip(), pause)]
     return out
+
+
+def take_piece(text, max_chars):
+    """Cut the next piece (at most max_chars long, at a sentence end, a comma or a space) off the text.
+    Returns (piece, pause in ms, the rest)."""
+    text = text.strip()
+    if len(text) <= max_chars:
+        cut = len(text)
+    else:
+        window = text[:max_chars + 1]
+        cut = -1
+        for pos in range(len(window) - 1, 17, -1):
+            if window[pos - 1] in ".!?\u0964\u06d4\u061f;:\n\u061b":
+                cut = pos
+                break
+        if cut < 0:
+            for pos in range(len(window) - 1, 17, -1):
+                if window[pos - 1] in ",\u060c":
+                    cut = pos
+                    break
+        if cut < 0:
+            sp = window.rfind(" ", 18)
+            cut = sp if sp > 0 else max_chars
+    piece = text[:cut].strip()
+    end = piece[-1:] if piece else ""
+    pause = 350 if end in ".!?\u0964\u06d4\u061f" else (220 if end in ";:\n\u061b" else (120 if end in ",\u060c" else 40))
+    return piece, pause, text[cut:].strip()

@@ -129,6 +129,7 @@ class SynthDriver(SynthDriver):
         self._reported = {}
         self._synthTime = 0.5                # typical time to make one announcement
         self._rtf = None                     # computing time per second of audio
+        self._spc = 0.075                    # seconds of speech per character (measured while speaking)
         self._gen = 0
         self._playEnd = 0.0                  # when the audio fed so far will have been played
         self._notifier = _Notifier()
@@ -419,8 +420,12 @@ class SynthDriver(SynthDriver):
         self._feed((np.clip(w, -1.0, 1.0) * 32767.0).astype(np.int16).tobytes())
 
     def _speakText(self, text, voice, P, gen, render_only=False):
-        """Speak the text (or, with render_only, only prepare it in the cache). False = could not start."""
-        from ._mms.mms_tts.frontend import chunks
+        """Speak the text (or, with render_only, only prepare it in the cache). False = could not start.
+
+        Pieces: the first is short (sound starts early); each next one is as long as can be calculated while the
+        sound already queued plays, so nothing is cut in the middle. A computer that is slower than the speech
+        waits a little before the first sound, and then speaks on without stopping."""
+        from ._mms.mms_tts.frontend import take_piece
         from ._mms.mms_tts.vits import Cancelled
         from ._mms.mms_tts.audio import shorten_gaps
         np = self._np
@@ -437,9 +442,39 @@ class SynthDriver(SynthDriver):
             cancelled = lambda: self._stopPrefill or not self._alive
         else:
             cancelled = lambda: gen != self._gen
-        for piece, pause in chunks(text):
-            if cancelled():
-                break
+        rtf0 = self._rtf if self._rtf else 1.5
+        est_total = len(text) * self._spc / speed
+        need = 0.0 if rtf0 * 1.15 <= 1.0 else max(0.0, est_total * (1.0 - 1.0 / (rtf0 * 1.15)))
+        held, made, started = [], 0.0, False
+
+        def emit(kind, payload, secs):
+            """Hand sound to the player; before the first sound it is held until enough is ready."""
+            nonlocal made, started
+            if render_only:
+                return
+            if started:
+                (self._feedFloat(payload, gain) if kind == "f" else self._feed(payload))
+                return
+            held.append((kind, payload))
+            made += secs
+            if made >= need:
+                for k, pl in held:
+                    (self._feedFloat(pl, gain) if k == "f" else self._feed(pl))
+                del held[:]
+                started = True
+
+        rest, first = text, True
+        while rest and not cancelled():
+            if first:
+                max_chars = 34
+            else:
+                lead = max(0.0, self._playEnd - time.time()) if started else made
+                max_chars = int(max(0.5, lead) * 0.85 / (max(0.15, self._rtf or 1.0) * self._spc / speed))
+                max_chars = max(30, min(100, max_chars))
+            piece, pause, rest = take_piece(rest, max_chars)
+            first = False
+            if not piece:
+                continue
             ids = fe.ids(piece)
             if not render_only:
                 self._reportDropped(voice, fe)
@@ -454,11 +489,10 @@ class SynthDriver(SynthDriver):
                 try:
                     if pieces is not None:
                         self._cache.move_to_end(key)
-                        if not render_only:
-                            for w in pieces:
-                                if cancelled():
-                                    break
-                                self._feedFloat(w, gain)
+                        for w in pieces:
+                            if cancelled():
+                                break
+                            emit("f", w, len(w) / float(_RATE_HZ))
                     else:
                         if not self._computeLock.acquire(blocking=not render_only):
                             return False
@@ -468,37 +502,24 @@ class SynthDriver(SynthDriver):
                                            cancel=cancelled)
                             processed = []
                             if z is not None:
-                                frames = z.shape[1]
-                                total_s = frames * 256 / float(_RATE_HZ)
-                                # Playing may start when the remaining calculation will be finished before the
-                                # sound already made has been played: no gaps inside a sentence, earliest start.
-                                rtf = self._rtf if self._rtf else 2.0
-                                need = 0.0 if rtf * 1.25 <= 1.0 else min(
-                                    total_s, total_s * (1.0 - 1.0 / (rtf * 1.25)) + 0.25)
-                                if render_only:
-                                    need = total_s
-                                held, made, started = [], 0.0, False
+                                total_s = z.shape[1] * 256 / float(_RATE_HZ)
                                 for w in model.decode_stream(z, window=64, context=8, cancel=cancelled):
-                                    made += len(w) / float(_RATE_HZ)
                                     if max_gap is not None:
                                         w = shorten_gaps(w, _RATE_HZ, max_gap, trim_edges=False)
                                     if abs(ratio - 1.0) > 0.01:
                                         n = max(2, int(len(w) / ratio))
                                         w = np.interp(np.linspace(0, len(w) - 1, n), np.arange(len(w)), w).astype(np.float32)
                                     processed.append(w)
-                                    held.append(w)
-                                    if not render_only and (started or made >= need) and not cancelled():
-                                        self._feedFloat(np.concatenate(held), gain)
-                                        held = []
-                                        started = True
-                                if not render_only and held and not cancelled():
-                                    self._feedFloat(np.concatenate(held), gain)
+                                    if not cancelled():
+                                        emit("f", w, len(w) / float(_RATE_HZ))
                                 seconds = total_s
-                                if not render_only and seconds > 0.3 and not cancelled():
-                                    r = (time.time() - t0) / seconds
-                                    self._rtf = r if self._rtf is None else 0.6 * self._rtf + 0.4 * r
-                                if seconds > 0.3 and not render_only:
-                                    log.info("MMS TTS: %.1f s of speech made in %.1f s" % (seconds, time.time() - t0))
+                                if seconds > 0.3 and not cancelled():
+                                    took = time.time() - t0
+                                    if not render_only:
+                                        r = took / seconds
+                                        self._rtf = r if self._rtf is None else 0.6 * self._rtf + 0.4 * r
+                                        self._spc = 0.7 * self._spc + 0.3 * (seconds * speed / max(1, len(piece)))
+                                        log.info("MMS TTS: %.1f s of speech made in %.1f s" % (seconds, took))
                                 if not cancelled():
                                     self._cache[key] = [np.concatenate(processed)] if processed else []
                                     self._diskPut(key, self._cache[key])
@@ -510,8 +531,12 @@ class SynthDriver(SynthDriver):
                     break
             if cancelled():
                 break
-            if not render_only:
-                self._feed(self._silence(int(pause * pause_scale / max(0.6, speed ** 0.5))))
+            gap_ms = int(pause * pause_scale / max(0.6, speed ** 0.5))
+            if gap_ms > 0:
+                emit("r", self._silence(gap_ms), gap_ms / 1000.0)
+        if held and not cancelled() and not render_only:
+            for k, pl in held:
+                (self._feedFloat(pl, gain) if k == "f" else self._feed(pl))
         return True
 
     # ---- background preparation of letters and common words (instant typing echo, menus, folders)
