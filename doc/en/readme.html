@@ -1,0 +1,46 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>MMS TTS</title></head><body>
+<h1>MMS TTS</h1>
+<p>Neural voices from Meta's Massively Multilingual Speech project (VITS models) that run offline on your own computer. Choose "MMS TTS" in NVDA Settings &gt; Speech &gt; Synthesizer. English is the default voice.</p>
+<h2>Voice manager</h2>
+<p>This add-on is small; the voices are downloaded once. Open the NVDA menu, Tools, <strong>MMS TTS voices</strong> (NVDA also offers it a few seconds after start-up while no voice is installed).</p>
+<ol>
+<li>Type in the <strong>Search</strong> box to narrow the lists, or press Tab to the <strong>Countries</strong> list and choose a country (India has Malayalam and Hindi), then Tab to <strong>Voices in this country</strong>: each is marked "downloaded" or "not downloaded". Each voice is about 145 MB to download and 58 MB on disk.</li>
+<li>Choose a voice, press Tab to reach <strong>Download</strong> and press Enter. Next to it, for a voice that is already downloaded, there is <strong>Delete voice pack</strong>; it asks "Do you want to delete the ... voice?" with the voice name, and Yes removes it.</li>
+<li>A small window asks what to play while downloading: <strong>Music</strong> (a short calm tune, no drums), <strong>Beeps</strong> or <strong>No sound</strong>. Press Space to check one, then OK.</li>
+<li>A window with only a progress bar shows the download (NVDA also speaks the percentage). When it finishes, NVDA offers to restart; the voices work better after a restart.</li>
+</ol>
+<p>numpy (the maths library NVDA does not include) is downloaded together with the first voice. An internet connection is needed only for this step. The files are kept in the folder MMSTTS inside your NVDA settings folder, so updating the add-on does not remove them. When you remove the add-on from NVDA, all of these files are deleted too.</p>
+<h2>Settings</h2>
+<ul>
+<li>Voice (the language), Rate, Pitch.</li>
+<li>Volume: 50 is already loud; 100 is four times louder (with a soft limiter against distortion).</li>
+<li>Voice variation: how much the voice varies from one reading to the next (low = steady, high = lively; the default 35 reduces breathing and garbled endings).</li>
+<li>Pause between sentences.</li>
+</ul>
+<h2>Speed-up (onnxruntime)</h2>
+<p>The add-on can run the heavy part of the voice with onnxruntime, a small extra component (about 12 MB) that NVDA does not include. The first time NVDA starts after installing or updating, and again with each voice download, the add-on offers to download it (you can say No; it will not ask again). On a test computer it made speech about 1.7 times faster than the built-in calculation even on a single processor core, and it can use several cores. If it is missing or fails, the add-on silently uses the slower built-in calculation, so nothing breaks. Each voice then also keeps a prepared decoder file of about 57 MB next to it (in the MMSTTS folder); deleting a voice removes it.</p>
+<h2>English words in Malayalam, Hindi, Russian and Ukrainian text</h2>
+<p>These voices know only their own letters. English words inside their text (for example "Google Geminiയിൽ പുതിയ അപ്ഡേറ്റുകൾ" or "ChatGPTയും") used to be skipped. Now a small built-in copy of eSpeak NG finds the English sounds of each word and the add-on writes them in the voice's own script, so the voice reads them with its own accent (Google becomes ഗൂഗൽ). The English voice itself is not changed.</p>
+<h2>Speed test</h2>
+<p>NVDA menu, Tools, <strong>MMS TTS speed test</strong> makes one short sentence and reports whether onnxruntime is in use, how many processor cores there are, and how many seconds of work one second of speech needs. If this number is above 1, the voice is slower than speech and waits between sentences cannot be avoided; if onnxruntime says "NOT in use", the speed-up component is missing or was switched off.</p>
+<h2>Long texts: the Google TTS add-on's method</h2>
+<p>After studying how the Google TTS for NVDA add-on keeps long reading smooth, three of its ideas are used here: the <em>first</em> piece of a text is short (about 35 characters) so that sound starts early, the later pieces are longer (up to 100 characters) so that there are fewer breaks, and NVDA is told that a sentence is finished as soon as its sound has been queued, so that the next sentence is already being calculated while the first one plays. Breaks between pieces now fall at commas and spaces.</p>
+<h2>How playing starts</h2>
+<p>A sentence starts playing as soon as the rest of it can be calculated before the sound already made has been played, so words are never cut in the middle. On a fast computer that is almost at once; on a slow one the start is later, but the sentence then plays smoothly.</p>
+<h2>Joined speech, instant typing echo</h2>
+<p>The setting <strong>Gaps between words</strong> shortens the silent pauses between words so that speech sounds joined (0 = shortest, 100 = the voice's own pauses; default 40). While you are not using the voice, the English voice quietly prepares the letters, digits and about 200 common screen reader words in the background (after the first 20 seconds, only when nothing is being spoken); they are then instant, even after restarting NVDA. The prepared decoder file of each voice is now about 29 MB. If NVDA ever crashes twice while loading onnxruntime, onnxruntime is switched off automatically and the slower built-in calculation is used (delete the file ort_attempt.txt in the MMSTTS folder to try again).</p>
+<h2>Ready before you need it</h2>
+<p>As soon as NVDA starts, the add-on loads the voice you used last in the background (at low priority), even if another synthesizer is selected. Choosing MMS TTS later is therefore instant and the first sentence does not have to wait for the model to load. This keeps about 120 MB of memory in use.</p>
+<h2>Which voice is used</h2>
+<p>English is the default. Downloading another voice never switches to it; the voice only changes when you change it in NVDA Settings &gt; Speech (or when NVDA's automatic language switching asks for another language).</p>
+<h2>Notes</h2>
+<ul>
+<li>Neural voices need a lot of computing. Every phrase you hear is remembered on the disk (folder MMSTTS\cache, at most 400 MB), so words you have heard before are instant, even after NVDA restarts, and navigating menus gets faster the more you use it; long texts start speaking before the whole sentence is ready.</li>
+<li>The Russian and Ukrainian voices read Latin letters (for example English words) with Russian sounds, because they know no Latin letters. These are Meta's models: they do not mark stress, so stress errors in Russian cannot be fixed here, and English is trained on little data, so English pronunciation is limited. For English the FreeTTS or MBROLA add-ons are more reliable.</li>
+<li>English text is prepared for the voice: acronyms such as NVDA are spelled out, abbreviations, symbols, ordinals and dollar amounts are read in words. Numbers are read digit by digit in the other languages. Characters a voice does not know are skipped and listed in the NVDA log.</li>
+<li>The MMS-TTS models are licensed CC-BY-NC 4.0: free for non-commercial use only.</li>
+</ul>
+<p>Home page: <a href="https://t.me/nvda11blindsexp11">https://t.me/nvda11blindsexp11</a></p>
+<h2>All languages (version 1.0.0)</h2>
+<p>This add-on offers every language of Meta's MMS-TTS project, about 1100. In the voice manager type in the <strong>Search</strong> box a part of the language name or its code (for example "tamil" or "tam"); the list of languages is loaded from the internet each time the manager opens. Each language has its own vocabulary of letters, which is downloaded with its voice. Languages whose text must first be turned into Latin letters ("uroman") cannot be used yet, and the manager says so when you try to download one. Digits are read only in the languages that have number rules in this add-on (English, Malayalam, Hindi, Arabic, Persian, Russian, Ukrainian); in the others they are skipped. This add-on can be installed beside "Meta MMS TTS"; they keep separate folders.</p>
+</body></html>
