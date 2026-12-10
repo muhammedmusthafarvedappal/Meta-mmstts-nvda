@@ -457,7 +457,8 @@ class SynthDriver(SynthDriver):
                 return
             held.append((kind, payload))
             made += secs
-            if made >= need:
+            queued = max(0.0, self._playEnd - time.time())        # sound of the earlier text is still playing
+            if made + queued >= need:
                 for k, pl in held:
                     (self._feedFloat(pl, gain) if k == "f" else self._feed(pl))
                 del held[:]
@@ -465,10 +466,11 @@ class SynthDriver(SynthDriver):
 
         rest, first = text, True
         while rest and not cancelled():
-            if first:
+            queued = max(0.0, self._playEnd - time.time())
+            if first and queued < 0.3:
                 max_chars = 34
             else:
-                lead = max(0.0, self._playEnd - time.time()) if started else made
+                lead = queued if started or first else made + queued
                 max_chars = int(max(0.5, lead) * 0.85 / (max(0.15, self._rtf or 1.0) * self._spc / speed))
                 max_chars = max(30, min(100, max_chars))
             piece, pause, rest = take_piece(rest, max_chars)

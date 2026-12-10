@@ -1,4 +1,5 @@
-1.0.2 (changes since 1.0.1):
-- mmstts.py: _speakText speaks in pieces that grow with the sound already queued (take_piece), holds the first sound until the rest can be finished in time on a slow computer, no stop inside a text.
-- frontend.py: new function take_piece().
-- manifest.ini (version), readme.html.
+1.1.0 (changes since 1.0.2)
+NEW _mms/render.py: text to a WAV file (Downloads folder)
+CHG mmstts.py: the sound of an earlier text counts for the start gate; the first piece may be long when sound is queued
+CHG mmsSetup/__init__.py: menu Tools > MMS TTS settings > Voice manager / Text to audio; TextToAudioDialog; the speed test was removed
+CHG manifest.ini, readme.html

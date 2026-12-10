@@ -471,16 +471,84 @@ class VoiceManager(wx.Dialog):
         self.langList.SetFocus()
 
 
+class TextToAudioDialog(wx.Dialog):
+    """Paste or type a text, choose the language, and save it as an audio file in the Downloads folder."""
+
+    def __init__(self, parent):
+        super().__init__(parent, title="MMS TTS - text to audio")
+        self.codes = common.installed()
+        sizer = wx.BoxSizer(wx.VERTICAL)
+        sizer.Add(wx.StaticText(self, label="&Text (paste it here):"), 0, wx.ALL, 8)
+        self.text = wx.TextCtrl(self, style=wx.TE_MULTILINE, size=(520, 240))
+        sizer.Add(self.text, 1, wx.EXPAND | wx.LEFT | wx.RIGHT, 8)
+        sizer.Add(wx.StaticText(self, label="&Language (voice):"), 0, wx.LEFT | wx.TOP, 8)
+        self.voice = wx.Choice(self, choices=["%s (%s)" % (common.voice_name(c), c) for c in self.codes])
+        last = common.get_last_voice()
+        self.voice.SetSelection(self.codes.index(last) if last in self.codes else 0)
+        sizer.Add(self.voice, 0, wx.EXPAND | wx.ALL, 8)
+        sizer.Add(wx.StaticText(self, label="S&peed (50 = normal):"), 0, wx.LEFT, 8)
+        self.speed = wx.Slider(self, value=50, minValue=0, maxValue=100)
+        sizer.Add(self.speed, 0, wx.EXPAND | wx.ALL, 8)
+        row = wx.BoxSizer(wx.HORIZONTAL)
+        self.save = wx.Button(self, label="&Save as audio file")
+        self.close = wx.Button(self, wx.ID_CANCEL, label="&Close")
+        row.Add(self.save, 0, wx.ALL, 8)
+        row.Add(self.close, 0, wx.ALL, 8)
+        sizer.Add(row, 0, wx.ALIGN_RIGHT)
+        self.SetSizerAndFit(sizer)
+        self.CenterOnScreen()
+        self.save.SetDefault()
+        self.save.Bind(wx.EVT_BUTTON, self._onSave)
+
+    def _onSave(self, evt):
+        from synthDrivers._mms import render
+        text = self.text.GetValue().strip()
+        if not text:
+            gui.messageBox("There is no text.", "MMS TTS - text to audio", wx.OK | wx.ICON_INFORMATION)
+            return
+        if not self.codes:
+            gui.messageBox("Download a voice first (Voice manager).", "MMS TTS - text to audio",
+                           wx.OK | wx.ICON_INFORMATION)
+            return
+        voice = self.codes[max(0, self.voice.GetSelection())]
+        speed = self.speed.GetValue()
+        progress = ProgressDialog(self)
+        result = []
+
+        def report(f):
+            wx.CallAfter(progress.update, f, "Making the audio")
+
+        def worker():
+            try:
+                result.append(render.render_to_wav(text, voice, speed, report))
+            except Exception as ex:
+                log.error("MMS TTS text to audio failed", exc_info=True)
+                result.append(ex)
+            finally:
+                wx.CallAfter(progress.EndModal, wx.ID_OK)
+
+        threading.Thread(target=worker, daemon=True, name="mms-render").start()
+        progress.ShowModal()
+        progress.Destroy()
+        if result and not isinstance(result[0], Exception):
+            gui.messageBox("Saved: %s" % result[0], "MMS TTS - text to audio", wx.OK | wx.ICON_INFORMATION)
+        else:
+            gui.messageBox("It failed: %s" % (result[0] if result else "unknown error"),
+                           "MMS TTS - text to audio", wx.OK | wx.ICON_ERROR)
+
+
 class GlobalPlugin(globalPluginHandler.GlobalPlugin):
     def __init__(self):
         super().__init__()
         self._busy = False
         self._manager = None
         tools = gui.mainFrame.sysTrayIcon.toolsMenu
-        self._item = tools.Append(wx.ID_ANY, "MMS TTS voices...")
-        gui.mainFrame.sysTrayIcon.Bind(wx.EVT_MENU, self._onMenu, self._item)
-        self._testItem = tools.Append(wx.ID_ANY, "MMS TTS speed test...")
-        gui.mainFrame.sysTrayIcon.Bind(wx.EVT_MENU, self._onSpeedTest, self._testItem)
+        self._menu = wx.Menu()
+        itemVoices = self._menu.Append(wx.ID_ANY, "Voice manager...")
+        itemAudio = self._menu.Append(wx.ID_ANY, "Text to audio...")
+        self._item = tools.AppendSubMenu(self._menu, "MMS TTS settings")
+        gui.mainFrame.sysTrayIcon.Bind(wx.EVT_MENU, self._onMenu, itemVoices)
+        gui.mainFrame.sysTrayIcon.Bind(wx.EVT_MENU, self._onAudio, itemAudio)
 
         wx.CallLater(7000, self._startupCheck)
         threading.Thread(target=self._preloadEngine, daemon=True, name="mms-preload").start()
@@ -488,7 +556,6 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
     def terminate(self):
         try:
             gui.mainFrame.sysTrayIcon.toolsMenu.Remove(self._item)
-            gui.mainFrame.sysTrayIcon.toolsMenu.Remove(self._testItem)
         except Exception:
             pass
         super().terminate()
@@ -539,24 +606,24 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
     def _onMenu(self, evt):
         self._openManager()
 
-    def _onSpeedTest(self, evt):
-        have = common.installed()
-        if not have:
-            gui.messageBox("Download a voice first.", "MMS TTS", wx.OK | wx.ICON_INFORMATION)
+    def _onAudio(self, evt):
+        if self._busy or self._manager:
             return
-        voice = common.get_last_voice() or have[0]
-        ui.message("Testing the speed, please wait")
-        result = []
-
-        def work():
+        self._busy = True
+        try:
             try:
-                result.append(speed_report(voice))
-            except Exception as e:
-                log.error("MMS TTS: speed test failed", exc_info=True)
-                result.append("The speed test failed: %s" % e)
-            wx.CallAfter(gui.messageBox, result[0], "MMS TTS speed test", wx.OK | wx.ICON_INFORMATION)
-
-        threading.Thread(target=work, daemon=True, name="mms-speedtest").start()
+                gui.mainFrame.prePopup()
+            except Exception:
+                pass
+            dlg = TextToAudioDialog(gui.mainFrame)
+            dlg.ShowModal()
+            dlg.Destroy()
+            try:
+                gui.mainFrame.postPopup()
+            except Exception:
+                pass
+        finally:
+            self._busy = False
 
     def _openManager(self):
         if self._busy or self._manager:

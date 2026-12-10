@@ -21,8 +21,6 @@
 <p>The add-on can run the heavy part of the voice with onnxruntime, a small extra component (about 12 MB) that NVDA does not include. The first time NVDA starts after installing or updating, and again with each voice download, the add-on offers to download it (you can say No; it will not ask again). On a test computer it made speech about 1.7 times faster than the built-in calculation even on a single processor core, and it can use several cores. If it is missing or fails, the add-on silently uses the slower built-in calculation, so nothing breaks. Each voice then also keeps a prepared decoder file of about 57 MB next to it (in the MMSTTS folder); deleting a voice removes it.</p>
 <h2>English words in Malayalam, Hindi, Russian and Ukrainian text</h2>
 <p>These voices know only their own letters. English words inside their text (for example "Google Geminiയിൽ പുതിയ അപ്ഡേറ്റുകൾ" or "ChatGPTയും") used to be skipped. Now a small built-in copy of eSpeak NG finds the English sounds of each word and the add-on writes them in the voice's own script, so the voice reads them with its own accent (Google becomes ഗൂഗൽ). The English voice itself is not changed.</p>
-<h2>Speed test</h2>
-<p>NVDA menu, Tools, <strong>MMS TTS speed test</strong> makes one short sentence and reports whether onnxruntime is in use, how many processor cores there are, and how many seconds of work one second of speech needs. If this number is above 1, the voice is slower than speech and waits between sentences cannot be avoided; if onnxruntime says "NOT in use", the speed-up component is missing or was switched off.</p>
 <h2>Long texts: the Google TTS add-on's method</h2>
 <p>After studying how the Google TTS for NVDA add-on keeps long reading smooth, three of its ideas are used here: the <em>first</em> piece of a text is short (about 35 characters) so that sound starts early, the later pieces are longer (up to 100 characters) so that there are fewer breaks, and NVDA is told that a sentence is finished as soon as its sound has been queued, so that the next sentence is already being calculated while the first one plays. Breaks between pieces now fall at commas and spaces.</p>
 <h2>How playing starts</h2>
@@ -47,4 +45,10 @@
 <p>Removing or updating the add-on does not delete the downloaded voices and settings; they stay in their own folder in the NVDA settings folder, so they are there again when the add-on is installed again. To free the space, delete that folder yourself (MMSTTS).</p>
 <h2>No stops in the middle (version 1.0.2)</h2>
 <p>A long text is spoken in pieces. The first piece is short, so that sound starts early; each next piece is as long as can be calculated while the sound already queued is playing, so the speech does not stop and start again. If the computer is slower than the speech, the first sound waits a little (the waiting time is worked out from the measured speed), and then the whole text is spoken without stopping.</p>
+<h2>Menu: Tools, MMS TTS settings (version 1.1.0)</h2>
+<ul>
+<li><strong>Voice manager</strong>: search, download and delete voices.</li>
+<li><strong>Text to audio</strong>: paste or type a text, choose the language and the speed, and press <em>Save as audio file</em>. The WAV file is saved in your Downloads folder.</li>
+</ul>
+<p>The speed test of the earlier version was removed. The sound of the text that is still playing now counts when a new text waits for its first sound, so reading line after line has fewer waits.</p>
 </body></html>
