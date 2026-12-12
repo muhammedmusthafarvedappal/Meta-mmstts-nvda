@@ -17,7 +17,7 @@ def shorten_gaps(wav, rate, max_gap, trim_edges=True):
     loud = rms[rms > 0.01]
     if len(loud) == 0:
         return wav
-    thr = max(0.006, 0.06 * float(np.percentile(loud, 90)))
+    thr = max(0.004, 0.025 * float(np.percentile(loud, 90)))   # real silence only (about -32 dB), not soft sounds
     silent = rms < thr
     keep = max(1, int(round(max_gap / 0.01)))
     out = []
@@ -34,7 +34,7 @@ def shorten_gaps(wav, rate, max_gap, trim_edges=True):
         while j < nf and silent[j]:
             j += 1
         run = j - i
-        if run > keep:
+        if run > keep and run >= 18:                    # only pauses longer than 0.18 s are shortened
             if not trim_edges and (i == 0 or j == nf):
                 out.append(wav[i * frame:j * frame])
             elif i == 0 or j == nf:                    # edges: keep only a little

@@ -101,7 +101,17 @@ class SynthDriver(SynthDriver):
     def __init__(self):
         super().__init__()
         try:
-            self._np = common.import_numpy()
+            for attempt in range(4):                    # right after Windows starts, antivirus programs may block files
+                try:
+                    self._np = common.import_numpy()
+                    break
+                except ImportError:
+                    raise                               # not downloaded yet: the message below tells what to do
+                except Exception:
+                    log.error("MMS TTS: numpy could not be loaded (try %d)" % (attempt + 1), exc_info=True)
+                    time.sleep(1.5)
+            else:
+                raise RuntimeError("MMS TTS: numpy could not be loaded")
         except ImportError:
             msg = ("MMS TTS needs numpy, which has not been downloaded yet. Open the NVDA "
                    "menu, Tools, MMS TTS voices.")

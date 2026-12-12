@@ -1,5 +1,5 @@
-1.1.0 (changes since 1.0.2)
-NEW _mms/render.py: text to a WAV file (Downloads folder)
-CHG mmstts.py: the sound of an earlier text counts for the start gate; the first piece may be long when sound is queued
-CHG mmsSetup/__init__.py: menu Tools > MMS TTS settings > Voice manager / Text to audio; TextToAudioDialog; the speed test was removed
+1.2.0 (changes since 1.1.0)
+CHG audio.py: shorten_gaps only shortens real pauses (> 0.18 s, below about -32 dB)
+CHG mmstts.py: numpy import is tried again at start-up
+CHG mmsSetup/__init__.py: Browse button for the folder of the text to audio file
 CHG manifest.ini, readme.html
