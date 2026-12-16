@@ -30,16 +30,11 @@ _MUSIC = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.ab
 
 
 def ort_ok():
-    return common.import_onnxruntime() is not None
+    return os.path.isdir(os.path.join(common.LIB, "onnxruntime"))      # its own copy
 
 
 def numpy_ok():
-    try:
-        common.import_numpy()
-        return True
-    except Exception:
-        log.debugWarning("MMS TTS: numpy is not available", exc_info=True)
-        return False
+    return os.path.isdir(os.path.join(common.LIB, "numpy"))                # its own copy
 
 
 # ----------------------------------------------------------------------- downloading
